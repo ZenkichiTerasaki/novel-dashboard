@@ -17,6 +17,8 @@ import { LoginDto } from './dto/login.dto';
 import { SessionAuthGuard } from './session-auth.guard';
 import {
   SESSION_COOKIE_NAME,
+  type CookieSameSite,
+  type SessionCookieConfig,
   getSessionCookieOptions,
   parseCookieHeader,
 } from './session.constants';
@@ -28,12 +30,23 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
-  private isSecureCookie(): boolean {
-    const cookieSecure = this.configService.get<string>('COOKIE_SECURE');
-    if (cookieSecure !== undefined) {
-      return cookieSecure === 'true';
-    }
-    return this.configService.get<string>('NODE_ENV') === 'production';
+  private getCookieConfig(): SessionCookieConfig {
+    const cookieSecureEnv = this.configService.get<string>('COOKIE_SECURE');
+    const secure =
+      cookieSecureEnv !== undefined
+        ? cookieSecureEnv === 'true'
+        : this.configService.get<string>('NODE_ENV') === 'production';
+
+    const rawSameSite = (
+      this.configService.get<string>('COOKIE_SAME_SITE') || 'lax'
+    ).toLowerCase();
+    const sameSite: CookieSameSite =
+      rawSameSite === 'strict' || rawSameSite === 'none' ? rawSameSite : 'lax';
+
+    const rawDomain = this.configService.get<string>('COOKIE_DOMAIN')?.trim();
+    const domain = rawDomain ? rawDomain : undefined;
+
+    return { secure, sameSite, domain };
   }
 
   @Post('login')
@@ -50,7 +63,7 @@ export class AuthController {
     res.cookie(
       SESSION_COOKIE_NAME,
       rawToken,
-      getSessionCookieOptions(this.isSecureCookie()),
+      getSessionCookieOptions(this.getCookieConfig(), true),
     );
 
     return { user };
@@ -67,12 +80,10 @@ export class AuthController {
 
     await this.authService.logout(token);
 
-    res.clearCookie(SESSION_COOKIE_NAME, {
-      httpOnly: true,
-      secure: this.isSecureCookie(),
-      sameSite: 'lax',
-      path: '/',
-    });
+    res.clearCookie(
+      SESSION_COOKIE_NAME,
+      getSessionCookieOptions(this.getCookieConfig(), false),
+    );
 
     return { message: 'ログアウトしました。' };
   }

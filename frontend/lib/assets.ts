@@ -70,6 +70,10 @@ export function resolveAssetUrl(
 
   const pid = projectId ?? "default";
   const cleanFilename = filename.replace(/^\/+/, "");
+  const encodedFilename = cleanFilename
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
 
-  return `${getAssetBaseUrl()}/projects/${pid}/${category}/${cleanFilename}`;
+  return `${getAssetBaseUrl()}/projects/${pid}/${category}/${encodedFilename}`;
 }

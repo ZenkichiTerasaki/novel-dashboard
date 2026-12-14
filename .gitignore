@@ -36,3 +36,7 @@ prisma/dev.db
 
 # Docker
 postgres_data/
+
+# User-uploaded local assets (サンプルプロジェクト1とREADMEは除外)
+frontend/public/assets/projects/*
+!frontend/public/assets/projects/1/

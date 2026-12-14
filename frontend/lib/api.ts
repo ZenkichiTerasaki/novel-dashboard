@@ -182,20 +182,19 @@ export async function removeProjectMember(
   );
 }
 
-// ---------------- アセット & プリセット管理 API (Next.js Route + Backend連携) ----------------
+// ---------------- アセット & プリセット管理 API (Backend NestJS + Local/S3 統合) ----------------
+
+interface PresignAssetResponse {
+  mode: "s3" | "local";
+  uploadUrl?: string;
+  key: string;
+  filename: string;
+}
 
 export async function getProjectAssets(
   projectId: number
 ): Promise<ProjectAssetsResponse> {
-  const res = await fetch(`/api/projects/${projectId}/assets`, {
-    credentials: "include",
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || "アセット情報の取得に失敗しました");
-  }
-  return res.json();
+  return apiFetch<ProjectAssetsResponse>(`/projects/${projectId}/assets`);
 }
 
 export async function saveProjectPresets(
@@ -203,32 +202,16 @@ export async function saveProjectPresets(
   presets: ProjectPresets,
   projectName?: string
 ): Promise<ProjectAssetsResponse> {
-  // 1. ローカル presets.json に保存（認証・EDITOR以上ロール検証付き）
-  const localRes = await fetch(`/api/projects/${projectId}/assets`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ presets }),
+  // プリセットはバックエンドDB (Project.presets) に一本化
+  await apiFetch(`/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      ...(projectName ? { name: projectName } : {}),
+      presets,
+    }),
   });
-  if (!localRes.ok) {
-    const err = await localRes.json().catch(() => ({}));
-    throw new Error(err.message || "プリセットの保存に失敗しました");
-  }
 
-  // 2. バックエンドDB (Project.presets) にも同期
-  try {
-    await apiFetch(`/projects/${projectId}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        ...(projectName ? { name: projectName } : {}),
-        presets,
-      }),
-    });
-  } catch {
-    // すでにローカル側保存済みのため継続
-  }
-
-  return localRes.json();
+  return getProjectAssets(projectId);
 }
 
 export async function uploadProjectAssetFile(
@@ -236,18 +219,49 @@ export async function uploadProjectAssetFile(
   category: "characters" | "bg" | "bgm" | "se",
   file: File
 ): Promise<ProjectAssetsResponse> {
+  // 1. バックエンドで権限・ファイル検証を行い、S3モード時はPresigned URLを取得
+  const presign = await apiFetch<PresignAssetResponse>(
+    `/projects/${projectId}/assets/presign`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        category,
+        filename: file.name,
+        contentType: file.type || undefined,
+        size: file.size,
+      }),
+    }
+  );
+
+  // 2-A. AWS S3 モード: 署名付きURLへ直接 PUT
+  if (presign.mode === "s3" && presign.uploadUrl) {
+    const putRes = await fetch(presign.uploadUrl, {
+      method: "PUT",
+      headers: file.type ? { "Content-Type": file.type } : undefined,
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new Error(`S3へのアップロードに失敗しました (${putRes.status})`);
+    }
+    return getProjectAssets(projectId);
+  }
+
+  // 2-B. ローカルストレージモード: バックエンドへ multipart POST
   const formData = new FormData();
   formData.append("category", category);
   formData.append("file", file);
 
-  const res = await fetch(`/api/projects/${projectId}/assets`, {
+  const res = await fetch(`${API_URL}/projects/${projectId}/assets/upload`, {
     method: "POST",
     credentials: "include",
     body: formData,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || "ファイルのアップロードに失敗しました");
+    const message = Array.isArray(err.message)
+      ? err.message.join(", ")
+      : err.message || "ファイルのアップロードに失敗しました";
+    throw new Error(message);
   }
   return res.json();
 }
@@ -257,18 +271,12 @@ export async function deleteProjectAssetFile(
   category: "characters" | "bg" | "bgm" | "se",
   filename: string
 ): Promise<ProjectAssetsResponse> {
-  const res = await fetch(
-    `/api/projects/${projectId}/assets?category=${encodeURIComponent(category)}&filename=${encodeURIComponent(filename)}`,
+  return apiFetch<ProjectAssetsResponse>(
+    `/projects/${projectId}/assets?category=${encodeURIComponent(category)}&filename=${encodeURIComponent(filename)}`,
     {
       method: "DELETE",
-      credentials: "include",
     }
   );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || "ファイルの削除に失敗しました");
-  }
-  return res.json();
 }
 
 // ---------------- シナリオ API ----------------

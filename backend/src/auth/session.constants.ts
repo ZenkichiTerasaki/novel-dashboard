@@ -4,6 +4,14 @@ import type { CookieOptions } from 'express';
 export const SESSION_COOKIE_NAME = 'novel_dashboard_sid';
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
+export type CookieSameSite = 'lax' | 'strict' | 'none';
+
+export interface SessionCookieConfig {
+  secure: boolean;
+  sameSite: CookieSameSite;
+  domain?: string;
+}
+
 export function generateSessionToken(): string {
   return randomBytes(32).toString('hex');
 }
@@ -34,12 +42,16 @@ export function parseCookieHeader(
   return cookies;
 }
 
-export function getSessionCookieOptions(isSecure: boolean): CookieOptions {
+export function getSessionCookieOptions(
+  config: SessionCookieConfig,
+  includeMaxAge = true,
+): CookieOptions {
   return {
     httpOnly: true,
-    secure: isSecure,
-    sameSite: 'lax',
+    secure: config.secure,
+    sameSite: config.sameSite,
     path: '/',
-    maxAge: SESSION_TTL_MS,
+    ...(config.domain ? { domain: config.domain } : {}),
+    ...(includeMaxAge ? { maxAge: SESSION_TTL_MS } : {}),
   };
 }

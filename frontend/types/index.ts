@@ -33,6 +33,7 @@ export interface ProjectAssetsResponse {
     se: string[];
   };
   presets: ProjectPresets;
+  storageDriver?: "local" | "s3";
 }
 
 export interface Project {

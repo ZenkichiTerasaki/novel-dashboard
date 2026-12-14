@@ -229,4 +229,3 @@ export type EventPayload =
   - **パターンB（DBの `Json` カラム化 ＋ フロントエンドの判別共用体定義）** への移行を推奨します。
 - **バックエンドやDB構造を現状のまま固定したい場合**:
   - **パターンC** を採用し、`frontend/lib/api.ts` でのマッパー関数の導入、`EventForm.tsx` での `eventType` 切り替え時の未使用パラメータクリア、および `EventEditModal.tsx` の用途別入力フォーム化を行うことを推奨します。
-

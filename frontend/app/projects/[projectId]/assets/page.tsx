@@ -411,14 +411,20 @@ export default function ProjectAssetsPage({
         {/* セクション 2: アセット管理（立ち絵 / 背景 / BGM / SE） */}
         <section className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 backdrop-blur-md space-y-6">
           <div>
-            <h2 className="text-lg font-bold text-slate-100">
-              📁 プロジェクトアセット管理 (立ち絵・背景・BGM・効果音)
+            <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2 flex-wrap">
+              <span>📁 プロジェクトアセット管理 (立ち絵・背景・BGM・効果音)</span>
+              {assetData?.storageDriver && (
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+                  Storage: {assetData.storageDriver === "s3" ? "AWS S3" : "Local"}
+                </span>
+              )}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              保存先ディレクトリ:{" "}
+              保存キー規約:{" "}
               <code className="text-indigo-300 font-mono">
-                public/assets/projects/{projectId}/&#123;characters,bg,bgm,se&#125;/
+                projects/{projectId}/&#123;characters,bg,bgm,se&#125;/
               </code>
+              （プリセットは DB に一元保存されます）
             </p>
           </div>
 

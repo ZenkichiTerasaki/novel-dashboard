@@ -21,6 +21,7 @@ services:
   api:
     build:
       context: ./backend
+      target: dev
 
     container_name: novel_dashboard_api
 
@@ -32,9 +33,11 @@ services:
     volumes:
       - ./backend:/app
       - /app/node_modules
+      - ./frontend/public/assets:/app/assets
 
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/novel_dashboard
+      ASSET_LOCAL_DIR: /app/assets
 
     depends_on:
       - db
