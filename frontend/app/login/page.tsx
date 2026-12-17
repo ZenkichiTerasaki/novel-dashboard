@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getRegistrationConfig } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function LoginPage() {
@@ -10,9 +11,22 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
 
   const { login } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    let mounted = true;
+    getRegistrationConfig().then((config) => {
+      if (mounted) {
+        setRegistrationEnabled(config.enabled);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,8 +42,12 @@ export default function LoginPage() {
     try {
       await login({ email, password });
       router.push("/");
-    } catch (err: any) {
-      setError(err.message || "ログインに失敗しました。認証情報をご確認ください。");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "ログインに失敗しました。認証情報をご確認ください。";
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -94,15 +112,17 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-8 text-center text-sm text-slate-400">
-          アカウントをお持ちでないですか？{" "}
-          <Link
-            href="/register"
-            className="font-medium text-indigo-400 hover:text-indigo-300 transition-colors underline underline-offset-4"
-          >
-            新規登録する
-          </Link>
-        </div>
+        {registrationEnabled && (
+          <div className="mt-8 text-center text-sm text-slate-400">
+            アカウントをお持ちでないですか？{" "}
+            <Link
+              href="/register"
+              className="font-medium text-indigo-400 hover:text-indigo-300 transition-colors underline underline-offset-4"
+            >
+              新規登録する
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

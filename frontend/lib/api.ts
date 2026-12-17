@@ -62,10 +62,26 @@ async function apiFetch<T>(
 
 // ---------------- 認証 API (HttpOnly Cookie + サーバー側セッション) ----------------
 
+export interface RegistrationConfig {
+  enabled: boolean;
+  inviteCodeRequired: boolean;
+}
+
+export async function getRegistrationConfig(): Promise<RegistrationConfig> {
+  try {
+    return await apiFetch<RegistrationConfig>("/users/registration-config", {
+      skipAuthRedirect: true,
+    });
+  } catch {
+    return { enabled: false, inviteCodeRequired: false };
+  }
+}
+
 export async function registerUser(data: {
   name: string;
   email: string;
   password: string;
+  inviteCode?: string;
 }): Promise<User> {
   return apiFetch<User>("/users", {
     method: "POST",
