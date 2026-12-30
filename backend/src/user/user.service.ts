@@ -63,9 +63,7 @@ export class UserService {
     const providedHash = createHash('sha256')
       .update(normalizedProvided, 'utf8')
       .digest();
-    const expectedHash = createHash('sha256')
-      .update(expected, 'utf8')
-      .digest();
+    const expectedHash = createHash('sha256').update(expected, 'utf8').digest();
 
     return timingSafeEqual(providedHash, expectedHash);
   }
@@ -74,7 +72,9 @@ export class UserService {
     const { enabled, inviteCodeRequired } = this.getRegistrationConfig();
 
     if (!enabled) {
-      throw new ForbiddenException('現在、新規アカウント登録は停止しています。');
+      throw new ForbiddenException(
+        '現在、新規アカウント登録は停止しています。',
+      );
     }
 
     if (inviteCodeRequired) {

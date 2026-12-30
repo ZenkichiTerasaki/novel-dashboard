@@ -5,8 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
-import { getScenario, getEvents, getProject, getProjectAssets } from "@/lib/api";
+import {
+  getScenario,
+  getEvents,
+  getProject,
+  getProjectAssets,
+  exportScenarioJson,
+} from "@/lib/api";
 import { downloadScenarioCsv } from "@/lib/csv";
+import { downloadScenarioJson } from "@/lib/json";
 import {
   Scenario,
   Event,
@@ -43,6 +50,8 @@ export default function ScenarioEditorPage({
   const [previewIndex, setPreviewIndex] = React.useState(0);
   const [previewMode, setPreviewMode] = React.useState<"timeline" | "draft">("timeline");
   const [draftEvent, setDraftEvent] = React.useState<DraftEvent | null>(null);
+  const [isExportingJson, setIsExportingJson] = React.useState(false);
+  const [exportError, setExportError] = React.useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -126,6 +135,23 @@ export default function ScenarioEditorPage({
     setPreviewMode("timeline");
     setPreviewIndex(events.length);
   }, [events.length]);
+
+  // JSON書き出し（バックエンドAPI経由で案Aスキーマを取得してダウンロード）
+  const handleExportJson = useCallback(async () => {
+    if (!scenarioId || isExportingJson) return;
+    setIsExportingJson(true);
+    setExportError(null);
+    try {
+      const payload = await exportScenarioJson(scenarioId);
+      downloadScenarioJson(payload);
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : "JSONの書き出しに失敗しました"
+      );
+    } finally {
+      setIsExportingJson(false);
+    }
+  }, [scenarioId, isExportingJson]);
 
   if (authLoading || scenarioLoading || eventsLoading) {
     return (
@@ -224,6 +250,15 @@ export default function ScenarioEditorPage({
               <>
                 <button
                   type="button"
+                  onClick={handleExportJson}
+                  disabled={isExportingJson}
+                  className="px-3.5 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-sky-300 border border-sky-500/30 text-xs font-semibold transition-colors flex items-center gap-1.5"
+                  title="Unity (Newtonsoft.Json) 向け JSON形式 (schema v1.0) でダウンロード"
+                >
+                  <span>{isExportingJson ? "⏳ JSON書き出し中..." : "📦 JSON書き出し"}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => downloadScenarioCsv(scenario.name, events)}
                   className="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition-colors flex items-center gap-1.5"
                   title="UTF-8 (BOM付き) CSV形式でダウンロード"
@@ -254,6 +289,19 @@ export default function ScenarioEditorPage({
         </div>
 
         {/* メインコンテンツ (2カラム分割レイアウト) */}
+        {exportError && (
+          <div className="mb-6 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-2">
+            <span>⚠️ JSON書き出しエラー: {exportError}</span>
+            <button
+              type="button"
+              onClick={() => setExportError(null)}
+              className="text-rose-200 hover:text-white px-2 py-0.5 rounded bg-rose-500/20"
+            >
+              閉じる
+            </button>
+          </div>
+        )}
+
         <div className={`grid grid-cols-1 gap-8 items-start ${showPreview ? "lg:grid-cols-12" : ""}`}>
           {/* 左カラム: イベント作成フォーム & タイムライン */}
           <div className={showPreview ? "lg:col-span-7 xl:col-span-7 space-y-6" : "space-y-6"}>
@@ -270,7 +318,7 @@ export default function ScenarioEditorPage({
               <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2">
                 <span>👁️</span>
                 <span>
-                  閲覧専用モード（VIEWER）です。カードをクリックしてゲームプレビューの再生や、CSV書き出しを利用できます。
+                  閲覧専用モード（VIEWER）です。カードをクリックしてゲームプレビューの再生や、JSON・CSV書き出しを利用できます。
                 </span>
               </div>
             )}

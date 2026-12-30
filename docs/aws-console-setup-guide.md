@@ -472,6 +472,127 @@ S3 を非公開のまま、CloudFront 経由でのみ画像・音声を高速配
     - `REGISTRATION_INVITE_CODE=<ランダムな招待コード>`
   - 挙動: `/register` 画面に「招待コード」入力欄が表示され、コードが一致する人のみ登録可能になります。登録完了後に `REGISTRATION_ENABLED=false` へ戻せば再び封鎖できます。
 
+### 6-5. ブルートフォース対策 ＆ 課金暴走防止
+- **アプリ側レート制限（実装済み）**:
+  - `@nestjs/throttler` ＋ ALB 対応の `trust proxy` により、`POST /auth/login` は **1 分 10 回・15 分 30 回**、`POST /users` は **1 分 5 回・15 分 15 回**（同一クライアント IP あたり）で `429 Too Many Requests` を返します（`GET /health` は除外）。
+  - もし将来 CloudFront + ALB の 2 段プロキシ構成にする場合は、ECS の環境変数に `TRUST_PROXY=2` を追加してください（ALB 単独の現状はデフォルト `1` で OK）。
+- **ECS Express Mode の最大タスク数制限（おすすめ）**:
+  - ECS → Express mode (`novel-dashboard-api`) → スケーリング設定で **最大タスク数を `1`（または `2`）** にしておくと、万一大量アクセスを受けても Fargate の自動スケールによる想定外課金を防げます。
+
+---
+
+## Part 7: GitHub Actions によるバックエンド自動デプロイ（CI/CD）
+
+リポジトリ内の [`.github/workflows/deploy-backend.yml`](../.github/workflows/deploy-backend.yml) を有効化すると、`backend/` を変更して `main` ブランチへ `git push` するだけで **ビルド＆テスト → ECR プッシュ → ECS Express Mode 更新** まで全自動で完了します（既存の環境変数・Secrets Manager・開始コマンドはそのまま保持されます）。
+
+長期的な AWS アクセスキーを GitHub に置かず、安全な **OIDC（一時認証情報）** を使います。以下の初期設定を **1 回だけ** 行ってください。
+
+### 7-1. IAM に GitHub OIDC ID プロバイダを追加する（初回 1 回のみ）
+1. **`IAM`** コンソール → 左メニュー **「ID プロバイダ」** → **「プロバイダを追加」**。
+2. 以下を入力して **「プロバイダを追加」** をクリック：
+   - **プロバイダのタイプ**: `OpenID Connect`
+   - **プロバイダの URL**: `https://token.actions.githubusercontent.com`
+   - **対象者（Audience）**: `sts.amazonaws.com`
+
+### 7-2. GitHub Actions 用デプロイ IAM ポリシー＆ロールを作成する
+1. **`IAM`** コンソール → 左メニュー **「ポリシー」** → **「ポリシーを作成」** → **「JSON」** タブで以下を貼り付け：
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "EcrAuthToken",
+         "Effect": "Allow",
+         "Action": ["ecr:GetAuthorizationToken"],
+         "Resource": "*"
+       },
+       {
+         "Sid": "EcrPushNovelDashboardApi",
+         "Effect": "Allow",
+         "Action": [
+           "ecr:BatchCheckLayerAvailability",
+           "ecr:BatchGetImage",
+           "ecr:CompleteLayerUpload",
+           "ecr:GetDownloadUrlForLayer",
+           "ecr:InitiateLayerUpload",
+           "ecr:PutImage",
+           "ecr:UploadLayerPart"
+         ],
+         "Resource": "arn:aws:ecr:ap-northeast-1:161824122261:repository/novel-dashboard-api"
+       },
+       {
+         "Sid": "EcsExpressDeploy",
+         "Effect": "Allow",
+         "Action": [
+           "ecs:DescribeExpressGatewayService",
+           "ecs:UpdateExpressGatewayService",
+           "ecs:DescribeServices"
+         ],
+         "Resource": "*"
+       },
+       {
+         "Sid": "PassEcsRoles",
+         "Effect": "Allow",
+         "Action": ["iam:PassRole"],
+         "Resource": [
+           "arn:aws:iam::161824122261:role/novel-dashboard-ecs-execution-role",
+           "arn:aws:iam::161824122261:role/novel-dashboard-ecs-task-role",
+           "arn:aws:iam::161824122261:role/ecsInfrastructureRoleForExpressServices"
+         ],
+         "Condition": {
+           "StringEquals": {
+             "iam:PassedToService": [
+               "ecs-tasks.amazonaws.com",
+               "ecs.amazonaws.com"
+             ]
+           }
+         }
+       }
+     ]
+   }
+   ```
+   - ポリシー名: **`novel-dashboard-github-actions-deploy-policy`** で作成。
+   - ※もしインフラストラクチャロール名が自動生成等で異なる場合は、`PassEcsRoles` の 3 行目を実際のロール ARN に合わせてください。
+2. 左メニュー **「ロール」** → **「ロールを作成」**：
+   - **信頼されたエンティティタイプ**: `カスタム信頼ポリシー`
+   - 以下を貼り付け（`ZenkichiTerasaki/novel-dashboard` の `main` ブランチからの実行のみ許可）：
+     ```json
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Effect": "Allow",
+           "Principal": {
+             "Federated": "arn:aws:iam::161824122261:oidc-provider/token.actions.githubusercontent.com"
+           },
+           "Action": "sts:AssumeRoleWithWebIdentity",
+           "Condition": {
+             "StringEquals": {
+               "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+               "token.actions.githubusercontent.com:sub": "repo:ZenkichiTerasaki/novel-dashboard:ref:refs/heads/main"
+             }
+           }
+         }
+       ]
+     }
+     ```
+   - **許可を追加**: **`novel-dashboard-github-actions-deploy-policy`** にチェック。
+   - **ロール名**: **`novel-dashboard-github-actions-deploy-role`** → 作成。
+   - 作成したロールの **ARN**（`arn:aws:iam::161824122261:role/novel-dashboard-github-actions-deploy-role`）を控える。
+
+### 7-3. GitHub リポジトリの Secrets に 2 つ登録する
+1. GitHub で `ZenkichiTerasaki/novel-dashboard` を開き、**Settings → Secrets and variables → Actions** を開く。
+2. **「New repository secret」** から以下の 2 つを登録する：
+   | Secret 名 | 値 |
+   | :--- | :--- |
+   | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::161824122261:role/novel-dashboard-github-actions-deploy-role` |
+   | `ECS_EXPRESS_SERVICE_ARN` | ECS Express Mode の `novel-dashboard-api` 詳細画面に表示されている **サービス ARN**（例: `arn:aws:ecs:ap-northeast-1:161824122261:service/default/novel-dashboard-api`） |
+
+### 7-4. 動作確認
+1. 変更を `git commit` ＆ `git push origin main` する（または GitHub の **Actions** タブ → **Deploy Backend to Amazon ECS Express Mode** → **Run workflow** で手動実行）。
+2. `Build & Unit Tests` → `Build, Push ECR & Update ECS Express Mode` の両方が緑（成功）になれば完了！
+3. 以後は `backend/` 配下を修正して `git push` するだけで、フロントエンド（Amplify）と同じくバックエンドも自動デプロイされます。
+
 ---
 
 ## トラブルシューティング早見表

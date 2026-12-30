@@ -3,6 +3,7 @@ import {
   Get,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -18,6 +19,7 @@ export class AppController {
     return this.appService.getHello();
   }
 
+  @SkipThrottle({ short: true, long: true })
   @Get('health')
   async health() {
     try {

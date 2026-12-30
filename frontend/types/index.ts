@@ -124,3 +124,17 @@ export type DraftEvent = {
 export interface AuthResponse {
   user: User;
 }
+
+export type ScenarioJsonExportEvent = {
+  id: number;
+  orderIndex: number;
+} & EventPayload;
+
+export interface ScenarioJsonExport {
+  schemaVersion: "1.0";
+  projectId: number;
+  scenarioId: number;
+  scenarioName: string;
+  exportedAt: string;
+  events: ScenarioJsonExportEvent[];
+}

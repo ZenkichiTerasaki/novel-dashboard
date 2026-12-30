@@ -8,6 +8,7 @@ import {
   ProjectPresets,
   ProjectRole,
   Scenario,
+  ScenarioJsonExport,
   User,
 } from "@/types";
 
@@ -303,6 +304,12 @@ export async function getScenarios(projectId: number): Promise<Scenario[]> {
 
 export async function getScenario(id: number): Promise<Scenario> {
   return apiFetch<Scenario>(`/scenarios/${id}`);
+}
+
+export async function exportScenarioJson(
+  id: number
+): Promise<ScenarioJsonExport> {
+  return apiFetch<ScenarioJsonExport>(`/scenarios/${id}/export/json`);
 }
 
 export async function createScenario(

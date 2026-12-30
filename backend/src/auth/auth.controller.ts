@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService, type AuthenticatedUser } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
@@ -49,6 +50,10 @@ export class AuthController {
     return { secure, sameSite, domain };
   }
 
+  @Throttle({
+    short: { ttl: 60_000, limit: 10 },
+    long: { ttl: 900_000, limit: 30 },
+  })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(

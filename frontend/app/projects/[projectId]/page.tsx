@@ -90,7 +90,7 @@ export default function ProjectDetailPage({
           <div className="mb-6 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2">
             <span>👁️</span>
             <span>
-              現在 <strong>VIEWER（閲覧者）</strong> として表示しています。シナリオ閲覧・ゲームプレビュー再生・CSV書き出しが利用可能です（編集・削除操作は非表示になっています）。
+              現在 <strong>VIEWER（閲覧者）</strong> として表示しています。シナリオ閲覧・ゲームプレビュー再生・JSON / CSV書き出しが利用可能です（編集・削除操作は非表示になっています）。
             </span>
           </div>
         )}

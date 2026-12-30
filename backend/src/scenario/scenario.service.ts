@@ -3,6 +3,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateScenarioDto } from './dto/create-scenario.dto';
 import { ProjectPermissionService } from '../project/project-permission.service';
 import { UpdateScenarioDto } from './dto/update-scenario.dto';
+import {
+  buildScenarioJsonExport,
+  ScenarioJsonExport,
+} from './scenario-export';
 
 @Injectable()
 export class ScenarioService {
@@ -72,6 +76,37 @@ export class ScenarioService {
     );
 
     return scenario;
+  }
+
+  async exportJson(
+    id: number,
+    userId: number,
+  ): Promise<ScenarioJsonExport> {
+    const scenario = await this.prisma.scenario.findUnique({
+      where: {
+        id,
+      },
+      include: {
+        events: {
+          orderBy: {
+            orderIndex: 'asc',
+          },
+        },
+      },
+    });
+
+    if (!scenario) {
+      throw new NotFoundException(
+        'Scenarioが見つかりません。',
+      );
+    }
+
+    await this.permissionService.requireViewer(
+      userId,
+      scenario.projectId,
+    );
+
+    return buildScenarioJsonExport(scenario, scenario.events);
   }
 
 async update(
